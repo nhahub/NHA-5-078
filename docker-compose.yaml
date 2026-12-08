@@ -1,6 +1,5 @@
 services:
   db:
-    profiles: ["local"]
     container_name: qanonpulse_db
     image: postgres:18
     restart: unless-stopped
@@ -21,7 +20,6 @@ services:
 
 
   pgadmin:
-    profiles: ["local"]
     image: dpage/pgadmin4:9
     container_name: qanonpulse_pgadmin
     restart: unless-stopped
@@ -78,8 +76,25 @@ services:
       dockerfile: dashboard/Dockerfile
     ports:
       - "8501:8501"
+    environment:
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://llm:8080/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-qwen2.5-1.5b-instruct}
     volumes:
       - ./dashboard/data:/code/dashboard/data
+
+  llm:
+    build:
+      context: .
+      dockerfile: llm/Dockerfile
+    container_name: qanonpulse_llm
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL_ALIAS=${LLM_MODEL:-qwen2.5-1.5b-instruct}
+    profiles: ["local-llm"]
 
 
   airflow:
@@ -94,16 +109,21 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
       DATABASE_URL: ${DATABASE_URL}
       DATA_FILE_PATH: /data/reshaped_laws.json
+      DBT_HOST: db
+      DBT_PORT: "5432"
+      DBT_DBNAME: qanon_db
+      DBT_USER: ${POSTGRES_USER}
+      DBT_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./transform:/home/airflow/project/transform
       - ./ingestion:/home/airflow/project/ingestion
       - ./data:/data
       - ./dashboard/data:/home/airflow/project/dashboard/data
+      - ./dbt:/home/airflow/project/dbt
     depends_on:
       db:
         condition: service_healthy
-        required: false
 
 # Clean, default volumes
 volumes:
